@@ -382,8 +382,8 @@ $("addCatBtn").onclick=()=>{
 // Banco de iconos de una categoría: los que ya usamos y uno para volver al automático
 function bankEl(name){
   const box=el("div","icon-bank"),cur=(CATS.find(x=>x[0]===name)||[])[2];
-  ICON_BANK.forEach(k=>{const b=el("button");b.type="button";b.dataset.icon=k;b.innerHTML=ico(k);b.setAttribute("aria-label",k);b.setAttribute("aria-pressed",String(cur===k));b.onclick=()=>chooseIcon(name,k);box.appendChild(b)});
-  const a=el("button");a.type="button";a.dataset.icon="auto";a.textContent="Auto";a.className="auto";a.setAttribute("aria-label","Icono automático");a.setAttribute("aria-pressed",String(!cur));a.onclick=()=>chooseIcon(name,"auto");box.appendChild(a);
+  // Tocar el icono que ya está elegido lo quita y vuelve al automático
+  ICON_BANK.forEach(k=>{const b=el("button");b.type="button";b.dataset.icon=k;b.innerHTML=ico(k);b.setAttribute("aria-label",k);b.setAttribute("aria-pressed",String(cur===k));b.onclick=()=>chooseIcon(name,cur===k?"auto":k);box.appendChild(b)});
   return box;
 }
 function chooseIcon(name,k){

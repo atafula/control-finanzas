@@ -235,7 +235,7 @@ async function runAppTests(){
 
   section("app — cursor del importe y borrado");
   await T("sin decimales, borrar vacía el importe de una vez",{firebase:false},async A=>{
-    await A.click("fab");await A.keys(["1","2","5"]);eq("125",A.amount(),"125,00€");await A.keys(["del"]);eq("vacío",A.$("importe").value,"");});
+    await A.click("fab");await A.keys(["1","2","5"]);eq("125",A.amount(),"125,00€");await A.keys(["del"]);eq("quita una cifra",A.$("importe").value,"12");});
   await T("el cursor va justo detrás de la última cifra escrita",{firebase:false},async A=>{
     const antes=()=>{const b=A.$("amountView"),c=b.querySelector(".caret");let t="";for(const n of b.childNodes){if(n===c)break;t+=n.textContent}return t};
     await A.click("fab");await A.keys(["1","2"]);eq("tras las cifras enteras",antes(),"12");
@@ -270,14 +270,14 @@ async function runAppTests(){
     await A.click("editCatsBtn");const row=A.catInputs().find(i=>i.value==="Súper").parentElement;
     await A.click(row.querySelector(".cic"),100);
     const bank=A.d.querySelector(".icon-bank");ok("aparece el banco",!!bank);
-    eq("opciones = banco + automático",bank.querySelectorAll("[data-icon]").length,A.w.eval("ICON_BANK.length")+1);
+    eq("opciones = banco",bank.querySelectorAll("[data-icon]").length,A.w.eval("ICON_BANK.length"));
     await A.click(bank.querySelector('[data-icon="wallet"]'),150);
     eq("guardado",A.cats().find(c=>c[0]==="Súper")[2],"wallet");
     ok("el formulario usa el nuevo",[...A.d.querySelectorAll("#chips .chip")].find(c=>c.textContent==="Súper").querySelector(".cic").innerHTML.includes(A.w.eval('ICONS.wallet').match(/d="([^"]+)"/)[1]));
     ok("el banco se cierra",!A.d.querySelector(".icon-bank"));});
-  await T("icono automático: vuelve al de serie",{firebase:false,store:{"mis-gastos-cats":JSON.stringify([["Súper","--c3","wallet"],["Otros","--c8"]])}},async A=>{
+  await T("tocar el icono ya elegido vuelve al automático",{firebase:false,store:{"mis-gastos-cats":JSON.stringify([["Súper","--c3","wallet"],["Otros","--c8"]])}},async A=>{
     await A.click("editCatsBtn");const row=A.catInputs().find(i=>i.value==="Súper").parentElement;
-    await A.click(row.querySelector(".cic"),100);await A.click(A.d.querySelector(".icon-bank [data-icon=auto]"),150);
+    await A.click(row.querySelector(".cic"),100);await A.click(A.d.querySelector('.icon-bank [data-icon="wallet"]'),150);
     ok("sin icono propio",A.cats().find(c=>c[0]==="Súper")[2]===undefined);});
   await T("icono elegido se sube a la nube",{user:"u",store:{...LOGGED("u"),...store([G("a","Pan",2,"Súper")])},db:docs("u",[G("a","Pan",2,"Súper")])},async A=>{
     await A.wait(300);await A.click("editCatsBtn");const row=A.catInputs().find(i=>i.value==="Súper").parentElement;
@@ -406,9 +406,9 @@ async function runAppTests(){
     await A.keys(["1","3"]);eq("13",A.amount(),"13,00€");eq("campo",A.$("importe").value,"13");
     await A.keys([",","5"]);eq("13,50",A.amount(),"13,50€");
     await A.keys(["del","del"]);eq("quita los decimales y la coma",A.amount(),"13,00€");
-    await A.keys(["del"]);eq("sin decimales, borrar quita todo",A.amount(),"0,00€");
+    await A.keys(["del"]);eq("sin decimales, borra una cifra",A.amount(),"1,00€");
     await A.keys(["5"]);ok("sin categoría no guarda",A.$("save").disabled);await A.chip("Otros");
-    eq("el botón dice el importe",A.text("save").trim(),"Guardar 5,00 €");});
+    eq("el botón dice el importe",A.text("save").trim(),"Guardar 15,00 €");});
   await T("al editar, la primera tecla empieza de nuevo",{firebase:false,store:store([G("a","Pan",2,"Súper")])},async A=>{
     await A.click(A.item("Pan"));eq("importe del gasto",A.amount(),"2,00€");
     await A.keys(["5"]);eq("reemplaza",A.amount(),"5,00€");A.$("form").requestSubmit();await A.wait(300);
@@ -783,7 +783,7 @@ eq("solo una coma",                typed(["1",",",","]), "1,");
 eq("máximo dos decimales",         typed(["1",",","2","5","9"]), "1,25");
 eq("sin ceros a la izquierda",     typed(["0","0","7"]), "7");
 eq("0,5",                          typed(["0",",","5"]), "0,5");
-eq("borrar sin decimales borra todo de una vez", typed(["1","2","3","del"]), "");
+eq("borrar sin decimales quita una cifra",     typed(["1","2","3","del"]), "12");
 eq("borrar con decimales quita una cifra",     typed(["1","2",",","5","0","del"]), "12,5");
 eq("borrar la coma",                           typed(["1",",","del"]), "1");
 eq("borrar en vacío",              typed(["del"]), "");

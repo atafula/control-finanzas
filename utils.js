@@ -81,8 +81,7 @@ const monthTitle=ym=>{const n=monthName(ym).replace(" de "," ");return n.charAt(
 
 // Teclado numérico: estado como texto ("13,5") y una tecla ("0"-"9", ",", "del")
 function keypad(s,k){s=s||"";
-  // Sin decimales, borrar quita el importe entero de una vez; con decimales, una cifra cada vez
-  if(k==="del")return s.includes(",")?s.slice(0,-1):"";
+  if(k==="del")return s.slice(0,-1);
   if(k===",")return s.includes(",")?s:(s===""?"0,":s+",");
   if(!/^\d$/.test(k))return s;
   const [i,d]=s.split(",");
