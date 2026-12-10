@@ -313,6 +313,11 @@ async function runAppTests(){
     eq("usa las de serie",[...A.d.querySelectorAll("#chips .chip")].length,DEFAULT_CATS.length);await A.add("1","Otros");eq("se puede añadir",A.local().length,1);});
   await T("categoría automática: la más reciente",{firebase:false,store:store([G("a","Mercadona",1,"Otros",(YEAR-1)+"-01-01"),G("b","Mercadona",1,"Súper",TODAY)])},async A=>{
     await A.click("fab");await A.type("concepto","mercadona");eq("Súper",A.pressed(),"Súper");});
+  await T("categoría automática: el chip se marca y queda a la vista",{firebase:false,store:store([G("a","Medicinas",5,"Salud",(YEAR-1)+"-01-01")])},async A=>{
+    await A.click("fab");await A.type("concepto","Medicinas");await A.wait(700);
+    eq("marcado",A.pressed(),"Salud");
+    const chip=[...A.d.querySelectorAll("#chips .chip")].find(c=>c.textContent==="Salud"),box=A.$("chips"),r=chip.getBoundingClientRect(),b=box.getBoundingClientRect();
+    ok("el chip se ve dentro de la fila ("+Math.round(r.left)+"-"+Math.round(r.right)+" / "+Math.round(b.left)+"-"+Math.round(b.right)+")",r.left>=b.left-1&&r.right<=b.right+1);});
   await T("categoría automática respeta la elegida",{firebase:false,store:store([G("b","Mercadona",1,"Súper")])},async A=>{
     await A.click("fab");await A.chip("Regalos");await A.type("concepto","Mercadona");eq("sigue Regalos",A.pressed(),"Regalos");});
 

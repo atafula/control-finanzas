@@ -223,7 +223,13 @@ function buildChips(){
   });
   markChips();
 }
-function markChips(){[...$("chips").children].forEach(c=>c.setAttribute("aria-pressed",String(c.textContent===selCat)))}
+function markChips(){
+  const box=$("chips");let on=null;
+  [...box.children].forEach(c=>{const p=c.textContent===selCat;c.setAttribute("aria-pressed",String(p));if(p)on=c});
+  // Si el chip marcado queda fuera de la fila, se desplaza hasta él (solo la fila, no la hoja)
+  if(on){const r=on.getBoundingClientRect(),b=box.getBoundingClientRect();
+    if(r.left<b.left||r.right>b.right)box.scrollTo({left:box.scrollLeft+(r.left-b.left)-(b.width-r.width)/2,behavior:"smooth"})}
+}
 function updateAmount(){
   const v=$("importe").value,s=amountShow(v),box=$("amountView");box.innerHTML="";
   if(tipo==="ingreso")box.appendChild(el("span",null,"+"));
