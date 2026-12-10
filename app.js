@@ -2,12 +2,14 @@ const SEED=[];
 const CATS_KEY="mis-gastos-cats";
 // Si lo guardado está estropeado, se usan las de serie (antes la app dejaba de funcionar)
 let CATS;try{const v=JSON.parse(localStorage.getItem(CATS_KEY));CATS=validCats(v)?safeCats(v):DEFAULT_CATS.map(c=>[...c])}catch(e){CATS=DEFAULT_CATS.map(c=>[...c])}
+// Móvil sin cuenta: añade Salud y Ropa una sola vez (con cuenta se hace al recibir la nube)
+try{if(!localStorage.getItem("mis-gastos-uid")&&!localStorage.getItem("mis-gastos-mig-local")){CATS=addNewCats(CATS);localStorage.setItem("mis-gastos-mig-local","1");localStorage.setItem(CATS_KEY,JSON.stringify(CATS))}}catch(e){}
 // Si había algo que limpiar (repetidas, colores raros), se guarda ya limpio
 try{const raw=localStorage.getItem(CATS_KEY);if(raw&&raw!==JSON.stringify(CATS))localStorage.setItem(CATS_KEY,JSON.stringify(CATS))}catch(e){}
 const saveCats=()=>{try{localStorage.setItem(CATS_KEY,JSON.stringify(CATS))}catch(e){};pushCats()};
 // Categorías en la nube (users/{uid}): se conservan al cambiar de móvil y el atajo las lee de "catsText"
 function pushCats(){try{const u=auth&&auth.currentUser;if(!u||!db)return;
-  db.collection("users").doc(u.uid).set({cats:CATS.map(([n,c])=>({n,c})),catsText:CATS.map(c=>c[0]).join("\n")},{merge:true}).catch(()=>{})}catch(e){}}
+  db.collection("users").doc(u.uid).set({cats:CATS.map(([n,c,i])=>i?{n,c,i}:{n,c}),catsText:CATS.map(c=>c[0]).join("\n")},{merge:true}).catch(()=>{})}catch(e){}}
 
 /* Gastos e ingresos fijos (se repiten cada mes). En el móvil y en users/{uid}.fijos */
 const FIJOS_KEY="mis-gastos-fijos";
@@ -26,10 +28,14 @@ function listenCats(user){
       if(JSON.stringify(nf)!==JSON.stringify(FIJOS)){FIJOS=nf;saveFijos(false);runFijos();render();renderFijosList()}}
     else if(FIJOS.length)pushFijos();
     if(!d||!Array.isArray(d.cats)||!d.cats.length){pushCats();return} // primera vez: sube las del móvil
-    const next=safeCats(d.cats.filter(x=>x&&typeof x.n==="string"&&x.n.trim()).map(x=>[x.n,x.c]));
+    const next=safeCats(d.cats.filter(x=>x&&typeof x.n==="string"&&x.n.trim()).map(x=>[x.n,x.c,x.i]));
     if(!next.length)return;
-    if(JSON.stringify(next)===JSON.stringify(CATS))return;
-    CATS=next;try{localStorage.setItem(CATS_KEY,JSON.stringify(CATS))}catch(e){}
+    // Cuentas antiguas: se añaden Salud y Ropa una sola vez y se suben a la nube
+    let fin=next;
+    try{if(!localStorage.getItem("mis-gastos-mig-cloud")){fin=addNewCats(next);localStorage.setItem("mis-gastos-mig-cloud","1")}}catch(e){}
+    if(JSON.stringify(fin)===JSON.stringify(CATS))return;
+    CATS=fin;try{localStorage.setItem(CATS_KEY,JSON.stringify(CATS))}catch(e){}
+    if(fin.length!==next.length)pushCats();
     buildChips();if($("catSheet").hidden)render();
   },()=>{});
 }
@@ -37,6 +43,9 @@ function stopCats(){if(catsUnsub){catsUnsub();catsUnsub=null}}
 const color=n=>{const c=CATS.find(x=>x[0]===n);return `var(${safeColor(c&&c[1])})`};
 const incColor=n=>{const c=INCOME_CATS.find(x=>x[0]===n);return `var(${c?c[1]:"--c10"})`};
 const colorOf=g=>isIngreso(g)?incColor(g.categoria):color(g.categoria);
+// Icono de una categoría de gasto: el que elegiste a mano o, si no, el de su nombre
+const iconOf=n=>{const c=CATS.find(x=>x[0]===n);return (c&&c[2])||catIcon(n)};
+const iconFor=g=>isIngreso(g)?catIcon(g.categoria):iconOf(g.categoria);
 const $=id=>document.getElementById(id);
 
 /* Tema: automático, claro u oscuro (solo en este móvil) */
@@ -103,7 +112,7 @@ const curMonth=()=>todayISO().slice(0,7);
 /* Fila de un movimiento: icono, concepto, categoría (+ Fijo/Extra) e importe */
 function rowEl(g){
   const b=el("button","item");b.type="button";
-  b.appendChild(cicEl(g.categoria,colorOf(g)));
+  b.appendChild(cicEl(g.categoria,colorOf(g),iconFor(g)));
   const t=el("span","t"),m=el("div","m",g.categoria);
   if(g.fijo)m.appendChild(el("span","tag","Fijo"));
   if(g.extra&&!isIngreso(g))m.appendChild(el("span","tag","Extra"));
@@ -166,7 +175,7 @@ function renderCats(list,clickable){
     const b=el("button","cat-row"+(filter===r.categoria?" on":""));b.type="button";
     const t=el("span","t");t.append(el("div","name",r.categoria),el("div","csub",plural(r.count,"gasto","gastos")));
     const a=el("span","amt num",eur(r.total)+" €");a.appendChild(el("small",null,Math.round(r.pct)+"%"));
-    b.append(cicEl(r.categoria,color(r.categoria)),t,a);
+    b.append(cicEl(r.categoria,color(r.categoria),iconOf(r.categoria)),t,a);
     if(clickable)b.onclick=()=>{filter=filter===r.categoria?null:r.categoria;render()};
     cats.appendChild(b);
   });
@@ -207,7 +216,7 @@ function buildChips(){
   const box=$("chips");box.innerHTML="";
   catsFor(tipo).forEach(([n,v])=>{
     const b=el("button","chip");b.type="button";b.setAttribute("aria-pressed","false");
-    const c=el("span","cic");c.style.cssText=tint(`var(${tipo==="ingreso"?v:safeColor(v)})`);c.innerHTML=ico(catIcon(n));
+    const c=el("span","cic");c.style.cssText=tint(`var(${tipo==="ingreso"?v:safeColor(v)})`);c.innerHTML=ico(tipo==="ingreso"?catIcon(n):iconOf(n));
     b.append(c,el("span",null,n));
     b.onclick=()=>{selCat=n;catManual=true;markChips();validate()};
     box.appendChild(b);
@@ -216,9 +225,10 @@ function buildChips(){
 }
 function markChips(){[...$("chips").children].forEach(c=>c.setAttribute("aria-pressed",String(c.textContent===selCat)))}
 function updateAmount(){
-  const v=$("importe").value,[a,b]=amountParts(v),box=$("amountView");box.innerHTML="";
+  const v=$("importe").value,s=amountShow(v),box=$("amountView");box.innerHTML="";
   if(tipo==="ingreso")box.appendChild(el("span",null,"+"));
-  box.append(el("span",null,a),el("span","cent",","+b),el("span","caret"),el("span","eur","€"));
+  // El cursor va justo tras lo escrito: los céntimos que faltan se ven atenuados detrás
+  box.append(el("span",null,s.int),el("span","cent",s.typed),el("span","caret"),el("span","cent pad",s.pad),el("span","eur","€"));
   $("amountBox").classList.toggle("zero",!(parseAmt(v)>0));
 }
 function validate(){const v=parseAmt($("importe").value),good=v>0&&v<LIMITS.importe;
@@ -362,11 +372,25 @@ function swipeToClose(sh,close){let st=null,drag=false,dy=0,lastDrag=-1e9;
 $("scrim").onclick=()=>{if(!$("catSheet").hidden)closeCatsSheet();else if(!$("settingsSheet").hidden)closeSettings();else closeSheet()};
 $("editCatsBtn").onclick=()=>openCatsSheet();
 $("catsMore").onclick=()=>{catsExpanded=!catsExpanded;render()};
+// Alta: aparece una fila vacía y se guarda solo cuando tiene nombre (el teclado se abre en el mismo toque)
+let draftCat=false,openBankFor=null;
+const nextColor=()=>ALL_COLORS.find(c=>!CATS.some(x=>x[1]===c))||ALL_COLORS[CATS.length%ALL_COLORS.length];
 $("addCatBtn").onclick=()=>{
-  const next=ALL_COLORS.find(c=>!CATS.some(x=>x[1]===c))||ALL_COLORS[CATS.length%ALL_COLORS.length];
-  CATS.push([uniqueName("Nueva categoría",CATS.map(c=>c[0])),next]);saveCats();buildChips();openCatsSheet();
-  setTimeout(()=>{const ins=$("catList").querySelectorAll(".cat-name");const l=ins[ins.length-1];l.select();l.focus()},50);
+  draftCat=true;openCatsSheet();
+  const inp=$("catList").querySelector(".cat-draft");if(inp)inp.focus();
 };
+// Banco de iconos de una categoría: los que ya usamos y uno para volver al automático
+function bankEl(name){
+  const box=el("div","icon-bank"),cur=(CATS.find(x=>x[0]===name)||[])[2];
+  ICON_BANK.forEach(k=>{const b=el("button");b.type="button";b.dataset.icon=k;b.innerHTML=ico(k);b.setAttribute("aria-label",k);b.setAttribute("aria-pressed",String(cur===k));b.onclick=()=>chooseIcon(name,k);box.appendChild(b)});
+  const a=el("button");a.type="button";a.dataset.icon="auto";a.textContent="Auto";a.className="auto";a.setAttribute("aria-label","Icono automático");a.setAttribute("aria-pressed",String(!cur));a.onclick=()=>chooseIcon(name,"auto");box.appendChild(a);
+  return box;
+}
+function chooseIcon(name,k){
+  const c=CATS.find(x=>x[0]===name);
+  if(c){if(k==="auto")c.length=2;else c[2]=k;saveCats();buildChips();render()}
+  openBankFor=null;openCatsSheet();
+}
 $("prev").onclick=()=>{if(statsMode){statsYear--;render();return}month=shiftMonth(month,-1);filter=null;render()};
 $("next").onclick=()=>{if(statsMode){statsYear++;render();return}month=shiftMonth(month,1);filter=null;render()};
 $("statsToggle").onclick=()=>{statsMode=!statsMode;statsYear=+month.slice(0,4);filter=null;searchQuery="";$("searchInput").value="";$("searchWrap").classList.remove("open");render()};
@@ -381,7 +405,9 @@ function openCatsSheet(){
     const row=el("div","cat-edit-row");
     const inp=el("input","cat-name");inp.value=catName;inp.maxLength=LIMITS.categoria+20;
     const delBtn=el("button","cat-del","Borrar");delBtn.type="button";delBtn.disabled=used||CATS.length<=1;
-    row.append(cicEl(catName,`var(${safeColor(cv)})`),inp,delBtn);
+    const ic=cicEl(catName,`var(${safeColor(cv)})`,iconOf(catName));ic.classList.add("pick");ic.title="Cambiar icono";
+    ic.onclick=()=>{openBankFor=openBankFor===catName?null:catName;openCatsSheet()};
+    row.append(ic,inp,delBtn);
     inp.addEventListener("change",async()=>{
       const newName=inp.value.trim().slice(0,LIMITS.categoria);if(!newName){inp.value=catName;return}if(newName===catName)return;
       const old=catName;
@@ -409,10 +435,25 @@ function openCatsSheet(){
       saveCats();buildChips();openCatsSheet();render();
     };
     list.appendChild(row);
+    if(openBankFor===catName)list.appendChild(bankEl(catName));
   });
+  if(draftCat){
+    const row=el("div","cat-edit-row");
+    const inp=el("input","cat-name cat-draft");inp.placeholder="Nombre de la categoría";inp.maxLength=LIMITS.categoria;inp.setAttribute("aria-label","Nombre de la categoría nueva");
+    inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();inp.blur()}});
+    inp.addEventListener("change",()=>{
+      const name=inp.value.trim().slice(0,LIMITS.categoria);
+      if(!name){draftCat=false;openCatsSheet();return}
+      if(CATS.some(x=>x[0]===name)){toast("Ya tienes una categoría con ese nombre");inp.focus();return}
+      CATS.push([name,nextColor()]);draftCat=false;saveCats();buildChips();render();openCatsSheet();
+    });
+    inp.addEventListener("blur",()=>{if(draftCat&&!inp.value.trim()){draftCat=false;openCatsSheet()}});
+    row.append(cicEl("",`var(${nextColor()})`,"shapes"),inp,el("span"));
+    list.appendChild(row);
+  }
   if($("catSheet").hidden)showSheet("catSheet");
 }
-function closeCatsSheet(){hideSheet("catSheet")}
+function closeCatsSheet(){draftCat=false;openBankFor=null;hideSheet("catSheet")}
 
 /* Ajustes: tema, fijos, copia de seguridad y cuenta */
 function renderFijosList(){
@@ -424,7 +465,7 @@ function renderFijosList(){
     const q=el("button","quitar","Quitar");q.type="button";q.dataset.quitar=f.id;
     q.onclick=()=>{if(!q.classList.contains("armed")){q.classList.add("armed");q.textContent="¿Quitar?";return}
       FIJOS=FIJOS.filter(x=>x.id!==f.id);saveFijos();renderFijosList();toast("Ya no se repetirá")};
-    row.append(cicEl(f.categoria,f.tipo==="ingreso"?incColor(f.categoria):color(f.categoria)),g,q);box.appendChild(row);
+    row.append(cicEl(f.categoria,f.tipo==="ingreso"?incColor(f.categoria):color(f.categoria),iconFor(f)),g,q);box.appendChild(row);
   });
 }
 function openSettings(){renderFijosList();showSheet("settingsSheet")}
