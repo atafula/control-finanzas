@@ -207,17 +207,17 @@ async function runAppTests(){
 
   section("app — categorías (nombres, mínimo y filtro)");
   await T("añadir dos categorías seguidas: nombres distintos",{firebase:false},async A=>{
-    await A.click("editCatsBtn");await A.click("addCatBtn",120);await A.click("addCatBtn",120);
-    const n=A.catInputs().map(i=>i.value).slice(-2);eq("nombres",n,["Nueva categoría","Nueva categoría 2"]);
-    const last=A.catInputs().pop();last.value="Gimnasio";last.dispatchEvent(new A.w.Event("change"));await A.wait(250);
-    eq("renombra la que toca",A.catInputs().map(i=>i.value).slice(-2),["Nueva categoría","Gimnasio"]);});
+    await A.click("editCatsBtn");await A.click("addCatBtn",120);
+    const d1=A.catInputs().pop();d1.value="Gimnasio";d1.dispatchEvent(new A.w.Event("change"));await A.wait(250);
+    await A.click("addCatBtn",120);const d2=A.catInputs().pop();d2.value="Mascotas";d2.dispatchEvent(new A.w.Event("change"));await A.wait(250);
+    eq("las dos con su nombre",A.catInputs().map(i=>i.value).slice(-2),["Gimnasio","Mascotas"]);});
   await T("no se puede borrar la última categoría",{firebase:false},async A=>{
     await A.click("editCatsBtn");
     for(let i=0;i<30;i++){const d=A.d.querySelector("#catList .cat-del:not([disabled])");if(!d)break;d.click();await A.wait(20);
       const s=A.d.querySelector("#catList .cat-del.armed");if(s){s.click();await A.wait(40)}}
     eq("queda una",A.cats().length,1);ok("su botón está desactivado",A.d.querySelector("#catList .cat-del").disabled);
     await A.click("scrim",300);await A.add("1",A.cats()[0][0]);eq("se puede seguir añadiendo",A.local().length,1);});
-  await T("categorías repetidas en el móvil se limpian",{firebase:false,store:{"mis-gastos-cats":JSON.stringify([["A","--c1"],["A","--c2"],["B","--c3"]])}},async A=>{
+  await T("categorías repetidas en el móvil se limpian",{firebase:false,store:{"mis-gastos-mig-local":"1","mis-gastos-cats":JSON.stringify([["A","--c1"],["A","--c2"],["B","--c3"]])}},async A=>{
     eq("chips",[...A.d.querySelectorAll("#chips .chip")].map(c=>c.textContent),["A","B"]);});
   await T("guardar con un filtro de otra categoría lo quita",{firebase:false,store:store([G("a","Pan",2,"Súper")])},async A=>{
     await A.click(A.d.querySelector(".cat-row"));eq("filtro puesto",A.items(),["Pan"]);
@@ -233,10 +233,63 @@ async function runAppTests(){
   await T("guardar con sesión y filtro de otra categoría",{user:"u",store:LOGGED("u"),db:docs("u",[G("s1","Pan",2,"Súper")])},async A=>{
     await A.wait(150);await A.click(A.d.querySelector(".cat-row"));await A.add("3","Transporte","Bus");await A.wait(150);ok("se ve el nuevo",A.items().includes("Bus"));});
 
+  section("app — cursor del importe y borrado");
+  await T("sin decimales, borrar vacía el importe de una vez",{firebase:false},async A=>{
+    await A.click("fab");await A.keys(["1","2","5"]);eq("125",A.amount(),"125,00€");await A.keys(["del"]);eq("vacío",A.$("importe").value,"");});
+  await T("el cursor va justo detrás de la última cifra escrita",{firebase:false},async A=>{
+    const antes=()=>{const b=A.$("amountView"),c=b.querySelector(".caret");let t="";for(const n of b.childNodes){if(n===c)break;t+=n.textContent}return t};
+    await A.click("fab");await A.keys(["1","2"]);eq("tras las cifras enteras",antes(),"12");
+    await A.keys([",","5"]);eq("tras el decimal",antes(),"12,5");
+    await A.keys(["del"]);eq("borrar un decimal mueve el cursor",antes(),"12,");});
+  await T("con decimales, borrar quita una cifra",{firebase:false},async A=>{
+    await A.click("fab");await A.keys(["1","2",",","5","0"]);await A.keys(["del"]);eq("queda 12,5",A.$("importe").value,"12,5");eq("se ve",A.amount(),"12,50€");});
+
+  section("app — categorías de serie, alta e iconos");
+  await T("categorías de serie incluyen Salud y Ropa",{firebase:false},async A=>{
+    const names=[...A.d.querySelectorAll("#chips .chip")].map(c=>c.textContent);ok("Salud",names.includes("Salud"));ok("Ropa",names.includes("Ropa"));});
+  await T("Salud usa el icono de salud en el formulario",{firebase:false},async A=>{
+    const chip=[...A.d.querySelectorAll("#chips .chip")].find(c=>c.textContent==="Salud");ok("icono de salud",chip.querySelector(".cic").innerHTML.includes(A.w.eval('ICONS.pill').match(/d="([^"]+)"/)[1]));});
+  await T("móvil antiguo sin Salud: la recibe",{firebase:false,store:{"mis-gastos-cats":JSON.stringify([["Comida fuera","--c1"],["Súper","--c3"],["Otros","--c8"]])}},async A=>{
+    await A.wait(200);ok("Salud",A.cats().some(c=>c[0]==="Salud"));ok("Ropa",A.cats().some(c=>c[0]==="Ropa"));});
+  await T("nube antigua sin Salud: la recibe y la sube",{user:"u",store:LOGGED("u"),db:{"users/u":{cats:[{n:"Súper",c:"--c3"},{n:"Otros",c:"--c8"}],catsText:"Súper\nOtros"}}},async A=>{
+    await A.wait(400);ok("en el móvil",A.cats().some(c=>c[0]==="Salud"));
+    ok("en la nube",A.db()["users/u"].cats.some(c=>c.n==="Salud"));});
+  await T("añadir categoría: el nombre sale vacío y el teclado se abre",{firebase:false},async A=>{
+    const n=A.cats().length;await A.click("editCatsBtn");await A.click("addCatBtn",100);
+    const inp=A.d.activeElement;ok("el foco está en el nombre",inp&&inp.classList.contains("cat-name"));eq("vacío",inp.value,"");
+    eq("aún no se guarda",A.cats().length,n);});
+  await T("añadir categoría: con nombre se guarda",{firebase:false},async A=>{
+    await A.click("editCatsBtn");await A.click("addCatBtn",100);const inp=A.d.activeElement;
+    inp.value="Mascotas";inp.dispatchEvent(new Event("change"));await A.wait(150);
+    ok("guardada",A.cats().some(c=>c[0]==="Mascotas"));ok("en el formulario",[...A.d.querySelectorAll("#chips .chip")].some(c=>c.textContent==="Mascotas"));});
+  await T("añadir categoría: sin nombre se descarta",{firebase:false},async A=>{
+    const n=A.cats().length;await A.click("editCatsBtn");await A.click("addCatBtn",100);const inp=A.d.activeElement;
+    inp.dispatchEvent(new Event("change"));await A.wait(150);eq("no se guarda",A.cats().length,n);
+    eq("no queda fila vacía",A.catInputs().length,n);});
+  await T("tocar el icono de una categoría elige otro",{firebase:false,store:store([G("a","Pan",2,"Súper")])},async A=>{
+    await A.click("editCatsBtn");const row=A.catInputs().find(i=>i.value==="Súper").parentElement;
+    await A.click(row.querySelector(".cic"),100);
+    const bank=A.d.querySelector(".icon-bank");ok("aparece el banco",!!bank);
+    eq("opciones = banco + automático",bank.querySelectorAll("[data-icon]").length,A.w.eval("ICON_BANK.length")+1);
+    await A.click(bank.querySelector('[data-icon="wallet"]'),150);
+    eq("guardado",A.cats().find(c=>c[0]==="Súper")[2],"wallet");
+    ok("el formulario usa el nuevo",[...A.d.querySelectorAll("#chips .chip")].find(c=>c.textContent==="Súper").querySelector(".cic").innerHTML.includes(A.w.eval('ICONS.wallet').match(/d="([^"]+)"/)[1]));
+    ok("el banco se cierra",!A.d.querySelector(".icon-bank"));});
+  await T("icono automático: vuelve al de serie",{firebase:false,store:{"mis-gastos-cats":JSON.stringify([["Súper","--c3","wallet"],["Otros","--c8"]])}},async A=>{
+    await A.click("editCatsBtn");const row=A.catInputs().find(i=>i.value==="Súper").parentElement;
+    await A.click(row.querySelector(".cic"),100);await A.click(A.d.querySelector(".icon-bank [data-icon=auto]"),150);
+    ok("sin icono propio",A.cats().find(c=>c[0]==="Súper")[2]===undefined);});
+  await T("icono elegido se sube a la nube",{user:"u",store:{...LOGGED("u"),...store([G("a","Pan",2,"Súper")])},db:docs("u",[G("a","Pan",2,"Súper")])},async A=>{
+    await A.wait(300);await A.click("editCatsBtn");const row=A.catInputs().find(i=>i.value==="Súper").parentElement;
+    await A.click(row.querySelector(".cic"),100);await A.click(A.d.querySelector('.icon-bank [data-icon="gift"]'),300);
+    ok("en la nube",A.db()["users/u"].cats.some(c=>c.n==="Súper"&&c.i==="gift"));});
+
   section("app — categorías");
   await T("añadir categoría",{firebase:false},async A=>{
     const n=A.cats().length;await A.click("editCatsBtn");await A.click("addCatBtn",150);
-    eq("una más",A.cats().length,n+1);await A.click("scrim",300);ok("aparece en el formulario",[...A.d.querySelectorAll("#chips .chip")].some(c=>c.textContent==="Nueva categoría"));});
+    eq("aún no se guarda sin nombre",A.cats().length,n);
+    const inp=A.d.activeElement;inp.value="Mascotas";inp.dispatchEvent(new A.w.Event("change"));await A.wait(150);
+    eq("una más",A.cats().length,n+1);await A.click("scrim",300);ok("aparece en el formulario",[...A.d.querySelectorAll("#chips .chip")].some(c=>c.textContent==="Mascotas"));});
   await T("renombrar actualiza los gastos",{firebase:false,store:store([G("a","Pan",2,"Súper")])},async A=>{
     await A.renameCat("Súper","Supermercado");eq("gasto",A.local()[0].categoria,"Supermercado");ok("lista de categorías",A.cats().some(c=>c[0]==="Supermercado")&&!A.cats().some(c=>c[0]==="Súper"));});
   await T("renombrar con el filtro puesto",{firebase:false,store:store([G("a","Pan",2,"Súper")])},async A=>{
@@ -328,11 +381,11 @@ async function runAppTests(){
   await T("renombrar categoría con sesión",{user:"u",store:LOGGED("u"),db:docs("u",[G("s1","Pan",2,"Súper")])},async A=>{
     await A.wait(150);await A.renameCat("Súper","Super");await A.wait(150);eq("en el servidor",A.db()["users/u/gastos/s1"].categoria,"Super");
     ok("categorías en la nube",A.db()["users/u"].catsText.split("\n").includes("Super"));});
-  await T("las categorías se suben la primera vez",{user:"u",store:{...LOGGED("u"),"mis-gastos-cats":JSON.stringify([["Uno","--c1"],["Dos","--c2"]])}},async A=>{
+  await T("las categorías se suben la primera vez",{user:"u",store:{...LOGGED("u"),"mis-gastos-mig-cloud":"1","mis-gastos-cats":JSON.stringify([["Uno","--c1"],["Dos","--c2"]])}},async A=>{
     await A.wait(200);eq("catsText",A.db()["users/u"]&&A.db()["users/u"].catsText,"Uno\nDos");eq("cats",A.db()["users/u"].cats,[{n:"Uno",c:"--c1"},{n:"Dos",c:"--c2"}]);});
-  await T("móvil nuevo recibe las categorías de la nube",{user:"u",store:LOGGED("u"),db:{"users/u":{cats:[{n:"Belleza",c:"--c9"}],catsText:"Belleza"}}},async A=>{
+  await T("móvil nuevo recibe las categorías de la nube",{user:"u",store:{...LOGGED("u"),"mis-gastos-mig-cloud":"1"},db:{"users/u":{cats:[{n:"Belleza",c:"--c9"}],catsText:"Belleza"}}},async A=>{
     await A.wait(200);eq("chips",[...A.d.querySelectorAll("#chips .chip")].map(c=>c.textContent),["Belleza"]);});
-  await T("categoría creada en otro dispositivo llega sola",{user:"u",store:LOGGED("u")},async A=>{
+  await T("categoría creada en otro dispositivo llega sola",{user:"u",store:{...LOGGED("u"),"mis-gastos-mig-cloud":"1"}},async A=>{
     await A.wait(200);A.srv().set("users/u",{cats:[{n:"Nueva",c:"--c1"}],catsText:"Nueva"});await A.wait(200);eq("chips",[...A.d.querySelectorAll("#chips .chip")].map(c=>c.textContent),["Nueva"]);});
   await T("cambiar de cuenta no arrastra nada",{user:"nueva",store:{...store([G("a","De la otra",9,"Secreta")]),"mis-gastos-uid":"vieja","mis-gastos-cats":JSON.stringify([["Secreta","--c1"]])}},async A=>{
     await A.wait(250);eq("sin gastos de la otra cuenta",A.items(),[]);ok("sin categorías de la otra cuenta",!A.db()["users/nueva"].catsText.includes("Secreta"));});
@@ -352,9 +405,10 @@ async function runAppTests(){
     await A.click("fab");eq("vacío",A.amount(),"0,00€");
     await A.keys(["1","3"]);eq("13",A.amount(),"13,00€");eq("campo",A.$("importe").value,"13");
     await A.keys([",","5"]);eq("13,50",A.amount(),"13,50€");
-    await A.keys(["del","del","del"]);eq("borrado",A.amount(),"1,00€");
-    ok("sin categoría no guarda",A.$("save").disabled);await A.chip("Otros");
-    eq("el botón dice el importe",A.text("save").trim(),"Guardar 1,00 €");});
+    await A.keys(["del","del"]);eq("quita los decimales y la coma",A.amount(),"13,00€");
+    await A.keys(["del"]);eq("sin decimales, borrar quita todo",A.amount(),"0,00€");
+    await A.keys(["5"]);ok("sin categoría no guarda",A.$("save").disabled);await A.chip("Otros");
+    eq("el botón dice el importe",A.text("save").trim(),"Guardar 5,00 €");});
   await T("al editar, la primera tecla empieza de nuevo",{firebase:false,store:store([G("a","Pan",2,"Súper")])},async A=>{
     await A.click(A.item("Pan"));eq("importe del gasto",A.amount(),"2,00€");
     await A.keys(["5"]);eq("reemplaza",A.amount(),"5,00€");A.$("form").requestSubmit();await A.wait(300);
@@ -729,14 +783,22 @@ eq("solo una coma",                typed(["1",",",","]), "1,");
 eq("máximo dos decimales",         typed(["1",",","2","5","9"]), "1,25");
 eq("sin ceros a la izquierda",     typed(["0","0","7"]), "7");
 eq("0,5",                          typed(["0",",","5"]), "0,5");
-eq("borrar",                       typed(["1","2","del"]), "1");
+eq("borrar sin decimales borra todo de una vez", typed(["1","2","3","del"]), "");
+eq("borrar con decimales quita una cifra",     typed(["1","2",",","5","0","del"]), "12,5");
+eq("borrar la coma",                           typed(["1",",","del"]), "1");
 eq("borrar en vacío",              typed(["del"]), "");
 eq("máximo 6 cifras (999.999)",    typed(["1","2","3","4","5","6","7"]), "123456");
 eq("tecla rara se ignora",         keypad("5","x"), "5");
-eq("vista: vacío",                 amountParts(""), ["0","00"]);
-eq("vista: 13",                    amountParts("13"), ["13","00"]);
-eq("vista: 1,5",                   amountParts("1,5"), ["1","50"]);
-eq("vista: miles",                 amountParts("12345,6"), ["12.345","60"]);
+eq("vista: vacío",                 amountShow(""), {int:"0",typed:"",pad:",00"});
+eq("vista: 13 sin decimales",      amountShow("13"), {int:"13",typed:"",pad:",00"});
+eq("vista: 1,5 (el 0 final va atenuado)", amountShow("1,5"), {int:"1",typed:",5",pad:"0"});
+eq("vista: 12,50 completo",        amountShow("12,50"), {int:"12",typed:",50",pad:""});
+eq("vista: miles",                 amountShow("12345,6"), {int:"12.345",typed:",6",pad:"0"});
+eq("icono de serie: Salud",        catIcon("Salud"), "pill");
+eq("icono de serie: Ropa",         catIcon("Ropa"), "shirt");
+eq("icono elegido válido",         safeCats([["A","--c1","wallet"]]), [["A","--c1","wallet"]]);
+eq("icono manipulado se descarta", safeCats([["A","--c1",'x"><img src=x>']]), [["A","--c1"]]);
+ok("el banco incluye los iconos que usamos",ICON_BANK.includes("pill")&&ICON_BANK.includes("shirt")&&ICON_BANK.includes("shapes"));
 
 // ── resumen del mes ────────────────────────────────────────────────────────
 section("monthSummary");

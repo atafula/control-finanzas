@@ -3,7 +3,11 @@
 
 const DEFAULT_CATS=[
  ["Comida fuera","--c1"],["Súper","--c3"],["Regalos","--c2"],["Salidas y fiesta","--c4"],
- ["Transporte","--c6"],["Cafés y snacks","--c5"],["Suscripciones","--c0"],["Tecnología","--c7"],["Otros","--c8"]];
+ ["Transporte","--c6"],["Cafés y snacks","--c5"],["Suscripciones","--c0"],["Tecnología","--c7"],["Otros","--c8"],
+ ["Salud","--c9"],["Ropa","--c10"]];
+// Categorías que se añaden a las que ya tenía cada usuario (una sola vez)
+const NEW_CATS=[["Salud","--c9"],["Ropa","--c10"]];
+const addNewCats=list=>{const names=new Set(list.map(c=>c[0]));return list.concat(NEW_CATS.filter(c=>!names.has(c[0])).map(c=>[...c]))};
 const ALL_COLORS=["--c0","--c1","--c2","--c3","--c4","--c5","--c6","--c7","--c8","--c9","--c10"];
 // Categorías de ingresos (fijas)
 const INCOME_CATS=[["Trabajo","--i1"],["Paga","--i0"],["Ventas","--i2"],["Regalos","--i3"],["Devoluciones","--i4"],["Otros","--c10"]];
@@ -64,7 +68,8 @@ function uniqueName(base,names){const s=new Set(names);if(!s.has(base))return ba
 const dedupeCats=cats=>{const seen=new Set();return cats.filter(c=>!seen.has(c[0])&&seen.add(c[0]))};
 // Color de categoría seguro: solo los de la paleta (evita que un valor manipulado inyecte código)
 const safeColor=c=>ALL_COLORS.includes(c)?c:"--c8";
-const safeCats=cats=>dedupeCats(cats).map(([n,c])=>[n,safeColor(c)]);
+// Icono elegido a mano (opcional, tercer valor): solo los del banco
+const safeCats=cats=>dedupeCats(cats).map(([n,c,i])=>i&&ICON_BANK.includes(i)?[n,safeColor(c),i]:[n,safeColor(c)]);
 /* ═══ Rediseño: ingresos, extraordinarios, fijos, teclado y gráficos ═══ */
 const isIngreso=g=>!!g&&g.tipo==="ingreso";
 const r2=n=>Math.round((n+Number.EPSILON)*100)/100;
@@ -76,15 +81,19 @@ const monthTitle=ym=>{const n=monthName(ym).replace(" de "," ");return n.charAt(
 
 // Teclado numérico: estado como texto ("13,5") y una tecla ("0"-"9", ",", "del")
 function keypad(s,k){s=s||"";
-  if(k==="del")return s.slice(0,-1);
+  // Sin decimales, borrar quita el importe entero de una vez; con decimales, una cifra cada vez
+  if(k==="del")return s.includes(",")?s.slice(0,-1):"";
   if(k===",")return s.includes(",")?s:(s===""?"0,":s+",");
   if(!/^\d$/.test(k))return s;
   const [i,d]=s.split(",");
   if(d!==undefined)return d.length>=2?s:s+k;
   if(i==="0")return k;
   return i.length>=6?s:s+k}
-// Lo que se ve en grande: ["12.345","60"]
-function amountParts(s){const v=parseAmt(s||"0");const [a,b]=eur(isFinite(v)?v:0).split(",");return [a,b]}
+// Lo que se ve en grande, en tres trozos: parte entera, decimales escritos y ceros que faltan (atenuados).
+// El cursor va entre los escritos y los ceros, así siempre está justo tras la última cifra.
+function amountShow(s){s=s||"";const hasC=s.includes(",");const [i="",d=""]=s.split(",");
+  const v=parseAmt(i||"0");
+  return {int:eur(isFinite(v)?v:0).split(",")[0],typed:hasC?","+d:"",pad:hasC?"0".repeat(2-d.length):",00"}}
 
 // Resumen de un mes: gastos, ingresos, balance y media diaria (sin extraordinarios)
 function monthSummary(list,ym,today){
@@ -124,6 +133,8 @@ const CAT_ICONS=[["heart",["pareja","novi","amor"]],["utensils",["comida","resta
   ["briefcase",["trabajo","sueldo","nomina"]],["wallet",["paga"]],["tag",["venta"]],["undo-2",["devoluc","reembolso"]],["house",["casa","hogar","alquiler"]],
   ["dumbbell",["gym","gimnasio","deporte"]],["pill",["salud","farmacia","medic"]],["shirt",["ropa"]],["plane",["viaje"]]];
 function catIcon(name){const n=norm(name||"");for(const [ic,keys] of CAT_ICONS)if(keys.some(k=>n.includes(k)))return ic;return "shapes"}
+// Iconos que se pueden elegir para una categoría: los que ya usamos
+const ICON_BANK=[...new Set([...CAT_ICONS.map(x=>x[0]),"shapes"])];
 
 // Categoría sugerida para un concepto: la última usada con ese concepto (mismo tipo) o por palabras conocidas
 const CAT_WORDS={gasto:[["Súper",["mercadona","lidl","alimerka","carrefour","aldi","eroski","primaprix","alcampo","dia","super"]],
